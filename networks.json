@@ -44,6 +44,10 @@
       "startBlock": 26183999
     },
     "VerifiableFactory": {
+      "address": "0x6b9bcaad92b05ed24d3e01950048b73e8633053f",
+      "startBlock": 26446971
+    },
+    "VerifiableFactoryLegacy": {
       "address": "0x77510ba162dfea3d8989e3f0928a691b345730d2",
       "startBlock": 26105299
     },
@@ -91,26 +95,30 @@
       "startBlock": 8579988
     },
     "RootRegistry": {
-      "address": "0xB458D6a3a77919449d03e7A6903C26827c1eC43f",
-      "startBlock": 11820291
+      "address": "0x256e2630f8d137066320be9c5cd8fa9766e428f0",
+      "startBlock": 12287094
     },
     "ETHRegistry": {
-      "address": "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4",
-      "startBlock": 11820399
+      "address": "0x8883ad83d864b980e4e59616064435a3e4e13da0",
+      "startBlock": 12287164
     },
     "ETHRegistrar": {
-      "address": "0xf633e7FC17e2bbE0D0965D18ec1821dcB754a3d3",
-      "startBlock": 11820440
+      "address": "0xcb652d346b20cddeccae9083bcf4b3a0a7999e4c",
+      "startBlock": 12287218
     },
     "VerifiableFactory": {
+      "address": "0x85dd30ad2f0ab38a1e30512ca086f2b64c37ec2e",
+      "startBlock": 12287099
+    },
+    "VerifiableFactoryLegacy": {
       "address": "0xDa70306C98E97eCe36F997a21368e53298572991",
-      "startBlock": 11820318
+      "startBlock": 12287099
     },
     "ENSv2RegistryDiscovery": {
-      "startBlock": 11820318
+      "startBlock": 12287099
     },
     "PermissionedResolver": {
-      "startBlock": 11820406
+      "startBlock": 12287168
     },
     "DefaultReverseRegistrar": {
       "address": "0x4F382928805ba0e23B30cFB75fC9E848e82DFD47",

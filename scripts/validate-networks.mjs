@@ -5,8 +5,9 @@
 // 2. src/ensv2Constants.ts vs the ENSv2 deployment artifacts for addresses
 //    that are used by mappings but are not manifest data sources.
 //
-// The deployment-artifact check is skipped when a sibling contracts-v2
-// checkout is unavailable, so this script also works in a standalone clone.
+// The deployment-artifact check reads the sibling contracts-v2 checkout, or
+// the one CONTRACTS_V2_DIR points at. It is skipped when neither is
+// available, so this script also works in a standalone clone.
 //
 // Both files use stable shapes that can be checked without adding parser
 // dependencies.
@@ -167,19 +168,29 @@ function checkRequestedNetwork(requestedNetwork) {
 }
 
 // Function name -> ordered deployment files. Order matters for
-// getMigrationControllers, whose values are [Locked, Unlocked].
+// getMigrationControllers, whose values are [Locked, Unlocked]. A list may go
+// on with older addresses: the current ones come first and are the ones
+// checked.
 const CONSTANTS_TO_DEPLOYMENT = {
   getRootRegistryAddress: ["RootRegistry.json"],
   getEthRegistryAddress: ["ETHRegistry.json"],
-  getUserRegistryImplAddress: ["UserRegistryImpl.json"],
-  getWrapperRegistryImplAddress: ["WrapperRegistryImpl.json"],
-  getPermissionedResolverImplAddress: ["PermissionedResolverImpl.json"],
-  getStandaloneHCAImplAddress: ["StandaloneHCAImplementation.json"],
+  getUserRegistryImplAddresses: ["UserRegistryImpl.json"],
+  getWrapperRegistryImplAddresses: ["WrapperRegistryImpl.json"],
+  getStandaloneHCAImplAddresses: ["StandaloneHCAImplementation.json"],
+  getEnsV1ResolverAddress: ["ENSV1Resolver.json"],
+  getGraveyardAddresses: ["Graveyard.json"],
   getMigrationControllers: [
     "LockedMigrationController.json",
     "UnlockedMigrationController.json",
   ],
 };
+
+const ENSV2_DATA_SOURCES = [
+  "RootRegistry",
+  "ETHRegistry",
+  "ETHRegistrar",
+  "VerifiableFactory",
+];
 
 // Extract Address.fromString("0x...") literals from one network branch of
 // an exported function.
@@ -201,15 +212,23 @@ function extractAddressLiterals(tsText, functionName, network) {
 function checkEnsv2ConstantsVsContractsV2(requestedNetwork) {
   // Preserve the historical no-argument behavior, which checked Sepolia.
   const validationNetwork = requestedNetwork || "sepolia";
-  const deploymentsDir = join(
-    parentDir,
-    "contracts-v2",
+  const deploymentsRoot = join(
+    process.env.CONTRACTS_V2_DIR || join(parentDir, "contracts-v2"),
     "contracts",
-    "deployments",
-    validationNetwork
+    "deployments"
   );
+  const deploymentsDir = join(deploymentsRoot, validationNetwork);
+  // contracts-v2 records single-contract redeployments apart from the main
+  // set; where a contract has a record there, it is the current one.
+  const recordPath = (file) => {
+    const adhoc = join(deploymentsRoot, `${validationNetwork}-adhoc`, file);
+    return existsSync(adhoc) ? adhoc : join(deploymentsDir, file);
+  };
   const hasDeploymentArtifacts = existsSync(deploymentsDir);
 
+  const networks = JSON.parse(
+    readFileSync(join(repoRoot, "networks.json"), "utf8")
+  );
   const constantsText = readFileSync(
     join(repoRoot, "src", "ensv2Constants.ts"),
     "utf8"
@@ -231,9 +250,9 @@ function checkEnsv2ConstantsVsContractsV2(requestedNetwork) {
       );
       continue;
     }
-    if (literals.length !== deploymentFiles.length) {
+    if (literals.length < deploymentFiles.length) {
       problems.push(
-        `${functionName}: found ${literals.length} Address.fromString(...) literal(s) in src/ensv2Constants.ts, but expected ${deploymentFiles.length} (one per ${deploymentFiles.join(", ")}) — this check's assumptions about this function's shape no longer hold, review by hand.`
+        `${functionName}: found ${literals.length} Address.fromString(...) literal(s) in src/ensv2Constants.ts, but expected at least ${deploymentFiles.length} (one per ${deploymentFiles.join(", ")}) — this check's assumptions about this function's shape no longer hold, review by hand.`
       );
       continue;
     }
@@ -245,7 +264,7 @@ function checkEnsv2ConstantsVsContractsV2(requestedNetwork) {
     if (!hasDeploymentArtifacts) continue;
 
     for (let i = 0; i < deploymentFiles.length; i++) {
-      const deploymentPath = join(deploymentsDir, deploymentFiles[i]);
+      const deploymentPath = recordPath(deploymentFiles[i]);
       if (!existsSync(deploymentPath)) {
         console.log(
           `[2/2] ${functionName} / ${deploymentFiles[i]}: SKIPPED (no such deployment file in the currently-checked-out contracts-v2 commit).`
@@ -269,8 +288,27 @@ function checkEnsv2ConstantsVsContractsV2(requestedNetwork) {
     }
   }
 
+  // The static ENSv2 data sources must follow the same deployment.
+  for (const name of ENSV2_DATA_SOURCES) {
+    const deploymentPath = recordPath(`${name}.json`);
+    if (!existsSync(deploymentPath)) continue;
+    const deployment = JSON.parse(readFileSync(deploymentPath, "utf8"));
+    const entry = networks[validationNetwork]?.[name];
+    const block = Number(deployment.receipt?.blockNumber);
+    checkedCount++;
+    if (entry?.address?.toLowerCase() !== deployment.address.toLowerCase()) {
+      problems.push(
+        `${name}: networks.json (${validationNetwork}) has ${entry?.address}, but the contracts-v2 deployment record says ${deployment.address}.`
+      );
+    } else if (block && entry.startBlock > block) {
+      problems.push(
+        `${name}: networks.json (${validationNetwork}) starts at block ${entry.startBlock}, after its deployment at ${block}.`
+      );
+    }
+  }
+
   console.log(
-    `[2/2] src/ensv2Constants.ts (${validationNetwork}): ${checkedCount} address(es) checked${hasDeploymentArtifacts ? "." : "; contracts-v2 deployment artifacts unavailable, branch shape checked only."}`
+    `[2/2] src/ensv2Constants.ts and networks.json (${validationNetwork}): ${checkedCount} address(es) checked${hasDeploymentArtifacts ? "." : "; contracts-v2 deployment artifacts unavailable, branch shape checked only."}`
   );
   return problems;
 }

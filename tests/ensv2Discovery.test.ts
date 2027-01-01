@@ -1,100 +1,49 @@
-import { Address, BigInt, ethereum } from "@graphprotocol/graph-ts";
+import { Address, Bytes } from "@graphprotocol/graph-ts";
 import {
   assert,
   dataSourceMock,
   newMockEvent,
   test,
 } from "matchstick-as/assembly/index";
-import { getOrCreateRegistry, handleProxyDeployed } from "../src/ensv2Discovery";
-import { ProxyDeployed } from "../src/types/VerifiableFactory/VerifiableFactory";
+import {
+  getOrCreateRegistry,
+  handleProxyDeployed,
+  handleRegistryLabelRegistered,
+} from "../src/ensv2Discovery";
+import {
+  createLabelRegisteredEvent,
+  createProxyDeployedEvent,
+  FACTORY,
+  SENDER,
+  slotToken,
+} from "./ensv2TestEvents";
 
-const FACTORY_ADDRESS = "0xD2a632D8a8b67c2c4398c255CbD7aF8dd7236198";
-const SENDER = "0x89205A3A3b2A69De6Dbf7f01ED13B2108B2c43e7";
 const PROXY_ADDRESS = "0x11111111111111111111111111111111111111aa";
 const IMPLEMENTATION = "0x22222222222222222222222222222222222222bb";
 // Must match ensv2Constants.ts's sepolia-network return values exactly —
 // deliberately hardcoded here (not imported) so a test breaks if that file's
 // constants ever drift, rather than tautologically always agreeing with them.
-const USER_REGISTRY_IMPL = "0x9BD8a88719068D09ecee662f36C0E3856708366a";
-const WRAPPER_REGISTRY_IMPL = "0xBe768b63E5fBBFBB0Ae97E9064E0002dF8001880";
-const PERMISSIONED_RESOLVER_IMPL = "0x115eb53F0c60696633855F90b138178Fb40b2b2C";
-const STANDALONE_HCA_IMPL = "0xC940e5C5bF263C0e097054AECf73826769A72CEE";
+const USER_REGISTRY_IMPL = "0xfbf40d9eb1938c88609144c0307343a0ff42d1f1";
+const WRAPPER_REGISTRY_IMPL = "0x5e3f47539c2f3792a8ebf71e420f957ddf07f5dc";
+const PERMISSIONED_RESOLVER_IMPL = "0x2d686e0a740e7bae291e2ebb342f0222a1ccfe9c";
+const STANDALONE_HCA_IMPL = "0x33a32aecf5309da11d03bf21478e6b7c41d9f75e";
 
-const createProxyDeployedEvent = (
-  proxyAddress: string,
-  implementation: string
-): ProxyDeployed => {
-  let mockEvent = newMockEvent();
-  let event = new ProxyDeployed(
-    Address.fromString(FACTORY_ADDRESS),
-    mockEvent.logIndex,
-    mockEvent.transactionLogIndex,
-    mockEvent.logType,
-    mockEvent.block,
-    mockEvent.transaction,
-    mockEvent.parameters,
-    mockEvent.receipt
-  );
-
-  event.parameters = new Array();
-  event.parameters.push(
-    new ethereum.EventParam(
-      "sender",
-      ethereum.Value.fromAddress(Address.fromString(SENDER))
-    )
-  );
-  event.parameters.push(
-    new ethereum.EventParam(
-      "proxyAddress",
-      ethereum.Value.fromAddress(Address.fromString(proxyAddress))
-    )
-  );
-  event.parameters.push(
-    new ethereum.EventParam(
-      "salt",
-      ethereum.Value.fromUnsignedBigInt(BigInt.fromI32(1))
-    )
-  );
-  event.parameters.push(
-    new ethereum.EventParam(
-      "implementation",
-      ethereum.Value.fromAddress(Address.fromString(implementation))
-    )
-  );
-  return event;
-};
-
-// VerifiableFactory.deployProxy() is used for both registry and resolver
-// proxies. This asserts the fallback case: an
-// implementation address that's neither a known registry impl (see the
-// USER/WRAPPER tests below) nor the known resolver impl (see the
-// no-row-created test below) still gets templated and creates an
-// ENSv2Registry row classified UNKNOWN for any unrecognized implementation.
-// What this test
-// *can't* assert (no dataSourceCount/dataSourceExists helper exists in the
-// installed matchstick-as) is that ENSv2RegistryTemplate.create() actually
-// registered a dynamic data source; that requires an integration test against
-// graph-node.
-test("handleProxyDeployed creates an UNKNOWN ENSv2Registry for an unrecognized implementation", () => {
+// Anyone can deploy a proxy of anything through a VerifiableFactory, and a
+// new HCA or resolver implementation deploys thousands. Only a known registry
+// implementation makes the proxy a registry; the rest are recorded.
+// (matchstick cannot show that ENSv2RegistryTemplate.create() ran; `indexed`
+// is set together with it.)
+test("handleProxyDeployed records a proxy of an unknown implementation without making it a registry", () => {
   dataSourceMock.setNetwork("sepolia");
 
-  let event = createProxyDeployedEvent(PROXY_ADDRESS, IMPLEMENTATION);
-  handleProxyDeployed(event);
+  handleProxyDeployed(createProxyDeployedEvent(PROXY_ADDRESS, IMPLEMENTATION));
 
   let id = Address.fromString(PROXY_ADDRESS).toHexString();
-  assert.fieldEquals("ENSv2Registry", id, "kind", "UNKNOWN");
-  assert.fieldEquals(
-    "ENSv2Registry",
-    id,
-    "address",
-    Address.fromString(PROXY_ADDRESS).toHexString()
-  );
-  assert.fieldEquals(
-    "ENSv2Registry",
-    id,
-    "implementation",
-    Address.fromString(IMPLEMENTATION).toHexString()
-  );
+  assert.notInStore("ENSv2Registry", id);
+  assert.notInStore("ENSv2HCA", id);
+  assert.fieldEquals("ENSv2FactoryProxy", id, "factory", FACTORY);
+  assert.fieldEquals("ENSv2FactoryProxy", id, "implementation", IMPLEMENTATION);
+  assert.fieldEquals("ENSv2FactoryProxy", id, "deployer", SENDER.toLowerCase());
 });
 
 test("handleProxyDeployed classifies a UserRegistry implementation as USER", () => {
@@ -132,6 +81,7 @@ test("handleProxyDeployed creates no registry row for a PermissionedResolver imp
 
   let id = Address.fromString(resolverProxyAddress).toHexString();
   assert.notInStore("ENSv2Registry", id);
+  assert.fieldEquals("ENSv2FactoryProxy", id, "implementation", PERMISSIONED_RESOLVER_IMPL);
 });
 
 // StandaloneHCAFactory shares this VerifiableFactory instance rather than
@@ -182,39 +132,58 @@ test("handleProxyDeployed is idempotent for a duplicate ProxyDeployed on the sam
   );
 });
 
-// Mainnet has two live UserRegistry implementations: the one in namechain's
-// deployment records and the newer one the ENS app / ENSjs deploy against.
-// Both must classify as USER; the pre-launch 0x75ff… implementation stays
-// UNKNOWN by design.
-const MAINNET_USER_REGISTRY_IMPL_ARTIFACT = "0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72";
-const MAINNET_USER_REGISTRY_IMPL_APP = "0xC927bCaA77cd7bE283518760896Be0CF3Cfbe08d";
-const MAINNET_USER_REGISTRY_IMPL_OLD = "0x75ff9adbcfce2469b097ac68f6ae650eae1351bb";
-const MAINNET_USER_REGISTRY_IMPL_FIXED = "0x86013382f943c6214e1433d1e64936f4000925cb";
-
-test("mainnet: every known UserRegistry implementation classifies as USER, an unknown one stays UNKNOWN", () => {
+test("mainnet: every deployed UserRegistry implementation classifies as USER, whichever factory deployed it", () => {
   dataSourceMock.setNetwork("mainnet");
-
-  let a = "0x55555555555555555555555555555555555555aa";
-  handleProxyDeployed(createProxyDeployedEvent(a, MAINNET_USER_REGISTRY_IMPL_ARTIFACT));
-  assert.fieldEquals("ENSv2Registry", Address.fromString(a).toHexString(), "kind", "USER");
-
-  let b = "0x55555555555555555555555555555555555555bb";
-  handleProxyDeployed(createProxyDeployedEvent(b, MAINNET_USER_REGISTRY_IMPL_APP));
-  assert.fieldEquals("ENSv2Registry", Address.fromString(b).toHexString(), "kind", "USER");
-
-  let c = "0x55555555555555555555555555555555555555cc";
-  handleProxyDeployed(createProxyDeployedEvent(c, MAINNET_USER_REGISTRY_IMPL_OLD));
-  assert.fieldEquals("ENSv2Registry", Address.fromString(c).toHexString(), "kind", "USER");
-
-  let d = "0x55555555555555555555555555555555555555dd";
-  handleProxyDeployed(createProxyDeployedEvent(d, MAINNET_USER_REGISTRY_IMPL_FIXED));
-  assert.fieldEquals("ENSv2Registry", Address.fromString(d).toHexString(), "kind", "USER");
-
-  let e = "0x55555555555555555555555555555555555555ee";
-  handleProxyDeployed(createProxyDeployedEvent(e, "0x1234567890123456789012345678901234567890"));
-  assert.fieldEquals("ENSv2Registry", Address.fromString(e).toHexString(), "kind", "UNKNOWN");
+  const CURRENT_FACTORY = "0x6b9bcaad92b05ed24d3e01950048b73e8633053f";
+  const LEGACY_FACTORY = "0x77510ba162dfea3d8989e3f0928a691b345730d2";
+  let implementations = [
+    "0x3269b830b61b3186dc6d2f57cab118e2fbc3e2df",
+    "0x86013382f943c6214e1433d1e64936f4000925cb",
+    "0x43d937f91ec7597c096a1e2e6b7cbd2ddcaeb23d",
+    "0x664814f5bd5e6e617742029fa781bbee6c230dc0",
+    "0xc927bcaa77cd7be283518760896be0cf3cfbe08d",
+    "0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72",
+    "0x75ff9adbcfce2469b097ac68f6ae650eae1351bb",
+  ];
+  for (let i = 0; i < implementations.length; i++) {
+    let current = "0x55555555555555555555555555555555555555a" + i.toString();
+    let legacy = "0x55555555555555555555555555555555555555b" + i.toString();
+    handleProxyDeployed(createProxyDeployedEvent(current, implementations[i], CURRENT_FACTORY));
+    handleProxyDeployed(createProxyDeployedEvent(legacy, implementations[i], LEGACY_FACTORY));
+    assert.fieldEquals("ENSv2Registry", current, "kind", "USER");
+    assert.fieldEquals("ENSv2Registry", current, "indexed", "true");
+    assert.fieldEquals("ENSv2FactoryProxy", current, "factory", CURRENT_FACTORY);
+    assert.fieldEquals("ENSv2Registry", legacy, "kind", "USER");
+    assert.fieldEquals("ENSv2FactoryProxy", legacy, "factory", LEGACY_FACTORY);
+  }
 
   dataSourceMock.setNetwork("sepolia");
+});
+
+// The next UserRegistry implementation will be used before this subgraph
+// lists it.
+test("a registry on an implementation not listed yet is indexed from its first name, with its implementation", () => {
+  dataSourceMock.setNetwork("sepolia");
+  let proxy = "0x99999999999999999999999999999999999999a1";
+  handleProxyDeployed(createProxyDeployedEvent(proxy, IMPLEMENTATION));
+  assert.notInStore("ENSv2Registry", proxy);
+
+  handleRegistryLabelRegistered(
+    createLabelRegisteredEvent(proxy, slotToken(1), Bytes.fromI32(900), "first")
+  );
+  assert.fieldEquals("ENSv2Registry", proxy, "indexed", "true");
+  assert.fieldEquals("ENSv2Registry", proxy, "kind", "UNKNOWN");
+  assert.fieldEquals("ENSv2Registry", proxy, "implementation", IMPLEMENTATION);
+});
+
+test("a factory proxy first named by another registry afterwards still gets its implementation", () => {
+  dataSourceMock.setNetwork("sepolia");
+  let proxy = "0x99999999999999999999999999999999999999a2";
+  handleProxyDeployed(createProxyDeployedEvent(proxy, IMPLEMENTATION));
+  let address = Address.fromString(proxy);
+  getOrCreateRegistry(address, address, newMockEvent().block);
+  assert.fieldEquals("ENSv2Registry", proxy, "implementation", IMPLEMENTATION);
+  assert.fieldEquals("ENSv2Registry", proxy, "indexed", "false");
 });
 
 // SubregistryUpdated/ParentUpdated can reference a registry address before
@@ -250,4 +219,5 @@ test("handleProxyDeployed reclassifies a registry row created UNKNOWN by an earl
   getOrCreateRegistry(unknownAddress, unknownAddress, newMockEvent().block);
   handleProxyDeployed(createProxyDeployedEvent(unknownProxyAddress, IMPLEMENTATION));
   assert.fieldEquals("ENSv2Registry", unknownAddress.toHexString(), "kind", "UNKNOWN");
+  assert.fieldEquals("ENSv2Registry", unknownAddress.toHexString(), "implementation", IMPLEMENTATION);
 });

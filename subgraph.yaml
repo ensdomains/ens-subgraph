@@ -429,15 +429,16 @@ dataSources:
     name: VerifiableFactory
     network: mainnet
     source:
-      address: "0x77510ba162dfea3d8989e3f0928a691b345730d2"
+      address: "0x6b9bcaad92b05ed24d3e01950048b73e8633053f"
       abi: VerifiableFactory
-      startBlock: 26105299
+      startBlock: 26446971
     mapping:
       kind: ethereum/events
       apiVersion: 0.0.9
       language: wasm/assemblyscript
       file: ./src/ensv2Discovery.ts
       entities:
+        - ENSv2FactoryProxy
         - ENSv2Registry
         - ENSv2HCA
       abis:
@@ -447,7 +448,32 @@ dataSources:
         - event: "ProxyDeployed(indexed address,indexed address,uint256,address)"
           handler: handleProxyDeployed
 
-  # Addressless: finds registries that were not deployed through
+  # The factory the one above replaced. It still works: the HCA factory and
+  # the WrapperRegistry deploy through it, and so can anyone else.
+  - kind: ethereum/contract
+    name: VerifiableFactoryLegacy
+    network: mainnet
+    source:
+      address: "0x77510ba162dfea3d8989e3f0928a691b345730d2"
+      abi: VerifiableFactory
+      startBlock: 26105299
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      file: ./src/ensv2Discovery.ts
+      entities:
+        - ENSv2FactoryProxy
+        - ENSv2Registry
+        - ENSv2HCA
+      abis:
+        - name: VerifiableFactory
+          file: ./abis/v2/VerifiableFactory.json
+      eventHandlers:
+        - event: "ProxyDeployed(indexed address,indexed address,uint256,address)"
+          handler: handleProxyDeployed
+
+  # Addressless: finds registries that were not deployed through a
   # VerifiableFactory by their first name or parent event. The handlers only
   # start the ENSv2Registry template for the emitting address; that data
   # source then handles the event (see ensv2Discovery.ts). startBlock is the
