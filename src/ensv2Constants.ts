@@ -226,7 +226,11 @@ export function getWrapperRegistryImplAddresses(): Address[] {
     return [Address.fromString("0xe86a4ef4d7a210aaa1d6a9594fc7add7cd2cf888")];
   }
   if (network == "sepolia") {
-    return [Address.fromString("0x5e3f47539c2f3792a8ebf71e420f957ddf07f5dc")];
+    return [
+      Address.fromString("0x5e3f47539c2f3792a8ebf71e420f957ddf07f5dc"), // 2026-12-07
+      // From the retired deployment; its factory still works.
+      Address.fromString("0xbe768b63e5fbbfbb0ae97e9064e0002df8001880"),
+    ];
   }
   log.critical(
     "getWrapperRegistryImplAddresses: no WrapperRegistry implementation address configured for network '{}'. Refusing to silently return an empty list (which would misclassify every WRAPPER registry as UNKNOWN) — add the real address for this network or fix the manifest's network label.",
@@ -240,10 +244,14 @@ export function isWrapperRegistryImpl(implementation: Bytes): boolean {
 }
 
 // Registry implementations from before contracts-v2 #501. Their unregister()
-// leaves the slot's resolver and subregistry in place; every later one clears
-// both without emitting events. The list is closed: an implementation that is
-// not on it is newer, so a deployment this file does not know yet is handled
-// correctly.
+// leaves the slot's resolver and subregistry in place; every later contracts-v2
+// one clears both without emitting events. An implementation that is not on
+// the list is assumed to be a later one, so that the next ENS deployment is
+// handled before this file knows it. The assumption is wrong for a copy of the
+// older code deployed at another address: its unregistered slots lose both
+// fields here and keep them on chain. That only shows if such a name is
+// renewed after it was unregistered; until then it resolves to nothing either
+// way. Add the address here if one comes into use.
 function getUnregisterKeepingImplAddresses(): Address[] {
   let network = dataSource.network();
   if (network == "mainnet") {

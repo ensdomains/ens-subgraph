@@ -72,6 +72,20 @@ test("handleProxyDeployed classifies a WrapperRegistry implementation as WRAPPER
   assert.fieldEquals("ENSv2Registry", id, "kind", "WRAPPER");
 });
 
+// The retired Sepolia deployment's factory still works.
+test("handleProxyDeployed classifies the retired Sepolia WrapperRegistry implementation as WRAPPER", () => {
+  dataSourceMock.setNetwork("sepolia");
+
+  let proxy = "0x44444444444444444444444444444444444444de";
+  handleProxyDeployed(
+    createProxyDeployedEvent(proxy, "0xbe768b63e5fbbfbb0ae97e9064e0002df8001880")
+  );
+
+  let id = Address.fromString(proxy).toHexString();
+  assert.fieldEquals("ENSv2Registry", id, "kind", "WRAPPER");
+  assert.fieldEquals("ENSv2Registry", id, "indexed", "true");
+});
+
 test("handleProxyDeployed creates no registry row for a PermissionedResolver implementation", () => {
   dataSourceMock.setNetwork("sepolia");
 
