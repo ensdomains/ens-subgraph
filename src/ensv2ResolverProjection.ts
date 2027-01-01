@@ -403,10 +403,10 @@ function defaultRecordIsTrackedFor(resolverAddress: Address, node: Bytes): boole
 // that marks it record-based. Such an attachment (`rememberAnyResolver`) is
 // therefore remembered whatever the resolver turns out to be, except the
 // ENSV1Resolver that names reserved for migration point at: every ENSv2
-// registry attachment, and every ENSv1 NewResolver from the first ENSv2
-// block on (getEnsv2FirstBlock; about 12,000 a month on mainnet that do not
-// clear the resolver). Before that block no PermissionedResolver can exist,
-// so an ENSv1 attachment is remembered only for a resolver already known to
+// registry attachment, and every ENSv1 NewResolver from
+// getPermissionedResolverFirstBlock on (about 12,000 a month on mainnet that
+// do not clear the resolver). Before that block no indexed
+// PermissionedResolver can exist, so an ENSv1 attachment is remembered only for a resolver already known to
 // be record-based: remembering every ENSv1 name since 2017 would index
 // millions of classic-resolver names that can never have a default record.
 function recordResolverAttachment(

@@ -474,7 +474,7 @@ dataSources:
           handler: handleProxyDeployed
 
   # Addressless: finds registries that were not deployed through a
-  # VerifiableFactory by their first name or parent event. The handlers only
+  # VerifiableFactory by their first URI, name or parent event. The handlers only
   # start the ENSv2Registry template for the emitting address; that data
   # source then handles the event (see ensv2Discovery.ts). startBlock is the
   # first ENSv2 deployment block (VerifiableFactory).
@@ -501,6 +501,8 @@ dataSources:
           handler: handleRegistryLabelReserved
         - event: "ParentUpdated(indexed address,string,indexed address)"
           handler: handleRegistryParentUpdated
+        - event: "URIUpdated(string,address,indexed address)"
+          handler: handleRegistryURIUpdated
 
   - kind: ethereum/contract
     name: PermissionedResolver

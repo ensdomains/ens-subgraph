@@ -29,8 +29,8 @@ import {
   TokenResource,
   TransferBatch,
   TransferSingle,
-  URIUpdated,
 } from "../src/types/RootRegistry/PermissionedRegistry";
+import { createURIUpdatedEvent } from "./ensv2TestEvents";
 import {
   ENSv2NameSlot,
   ENSv2Registry,
@@ -1118,36 +1118,6 @@ test("handleParentUpdated sets canonicalParentRegistry/Label, then clears both w
   assert.assertTrue(!hasParentRegistry);
   assert.assertTrue(!hasParentLabel);
 });
-
-const createURIUpdatedEvent = (
-  registryAddress: string,
-  uri: string,
-  renderer: string,
-  sender: string
-): URIUpdated => {
-  let mockEvent = newMockEvent();
-  let event = new URIUpdated(
-    Address.fromString(registryAddress),
-    mockEvent.logIndex,
-    mockEvent.transactionLogIndex,
-    mockEvent.logType,
-    mockEvent.block,
-    mockEvent.transaction,
-    mockEvent.parameters,
-    mockEvent.receipt
-  );
-  event.parameters = new Array();
-  event.parameters.push(
-    new ethereum.EventParam("uri", ethereum.Value.fromString(uri))
-  );
-  event.parameters.push(
-    new ethereum.EventParam("renderer", ethereum.Value.fromAddress(Address.fromString(renderer)))
-  );
-  event.parameters.push(
-    new ethereum.EventParam("sender", ethereum.Value.fromAddress(Address.fromString(sender)))
-  );
-  return event;
-};
 
 test("handleURIUpdated sets uri/uriRenderer on the registry, and a later call overwrites both", () => {
   dataSourceMock.setNetwork("sepolia");

@@ -122,6 +122,24 @@ export function getEnsv2FirstBlock(): BigInt {
   return BigInt.zero();
 }
 
+// First block from which an ENSv1 name can select a PermissionedResolver whose
+// events are indexed (ensRegistry.ts, recordResolverAttachment). Resolvers
+// outlive the registries they were deployed with: on Sepolia, ENSv1 names and
+// names in the current registries still use resolvers of the deployment before
+// this one, so this and the PermissionedResolver start block stay at that
+// deployment's while getEnsv2FirstBlock follows the registries. 0 (always
+// remember) for other networks.
+export function getPermissionedResolverFirstBlock(): BigInt {
+  let network = dataSource.network();
+  if (network == "mainnet") {
+    return BigInt.fromI32(26105299);
+  }
+  if (network == "sepolia") {
+    return BigInt.fromI32(11820291);
+  }
+  return BigInt.zero();
+}
+
 export function getV2GracePeriod(): BigInt {
   // GRACE_PERIOD is an ETHRegistrar *constructor argument*, not a compiled-in
   // protocol constant (contracts-v2/contracts/src/registrar/ETHRegistrar.sol)
@@ -187,7 +205,7 @@ export function getEthRegistryAddress(): Address {
 //
 // An implementation missing here is not lost. Its proxies are recorded
 // (ENSv2FactoryProxy), and a registry among them is indexed from its first
-// name or parent event with kind UNKNOWN (ensv2Discovery.ts).
+// URI, name or parent event with kind UNKNOWN (ensv2Discovery.ts).
 export function getUserRegistryImplAddresses(): Address[] {
   let network = dataSource.network();
   if (network == "mainnet") {

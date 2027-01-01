@@ -9,10 +9,13 @@ import {
   getOrCreateRegistry,
   handleProxyDeployed,
   handleRegistryLabelRegistered,
+  handleRegistryURIUpdated,
 } from "../src/ensv2Discovery";
+import { handleURIUpdated } from "../src/ensv2Registry";
 import {
   createLabelRegisteredEvent,
   createProxyDeployedEvent,
+  createURIUpdatedEvent,
   FACTORY,
   SENDER,
   slotToken,
@@ -188,6 +191,37 @@ test("a registry on an implementation not listed yet is indexed from its first n
   assert.fieldEquals("ENSv2Registry", proxy, "indexed", "true");
   assert.fieldEquals("ENSv2Registry", proxy, "kind", "UNKNOWN");
   assert.fieldEquals("ENSv2Registry", proxy, "implementation", IMPLEMENTATION);
+});
+
+// initialize() emits URIUpdated before the factory's ProxyDeployed, and the
+// registry's own data source gets the block's events after both.
+test("a registry on an implementation not listed yet keeps the URI it was created with", () => {
+  dataSourceMock.setNetwork("sepolia");
+  let proxy = "0x99999999999999999999999999999999999999a3";
+  let renderer = "0x0f5b101b6fc626b9b210bb5e70f60f3dd9ca0d96";
+  let uriUpdated = createURIUpdatedEvent(
+    proxy, "https://example.invalid/{id}", renderer, "0x0000000000000000000000000000000000000000"
+  );
+  handleRegistryURIUpdated(uriUpdated);
+  assert.fieldEquals("ENSv2Registry", proxy, "indexed", "true");
+  handleProxyDeployed(createProxyDeployedEvent(proxy, IMPLEMENTATION));
+  handleURIUpdated(uriUpdated);
+
+  assert.fieldEquals("ENSv2Registry", proxy, "kind", "UNKNOWN");
+  assert.fieldEquals("ENSv2Registry", proxy, "implementation", IMPLEMENTATION);
+  assert.fieldEquals("ENSv2Registry", proxy, "uri", "https://example.invalid/{id}");
+  assert.fieldEquals("ENSv2Registry", proxy, "uriRenderer", renderer);
+});
+
+test("a listed registry that emits URIUpdated before its ProxyDeployed is classified", () => {
+  dataSourceMock.setNetwork("sepolia");
+  let proxy = "0x99999999999999999999999999999999999999a4";
+  handleRegistryURIUpdated(
+    createURIUpdatedEvent(proxy, "", SENDER, "0x0000000000000000000000000000000000000000")
+  );
+  handleProxyDeployed(createProxyDeployedEvent(proxy, USER_REGISTRY_IMPL));
+  assert.fieldEquals("ENSv2Registry", proxy, "kind", "USER");
+  assert.fieldEquals("ENSv2Registry", proxy, "implementation", USER_REGISTRY_IMPL);
 });
 
 test("a factory proxy first named by another registry afterwards still gets its implementation", () => {

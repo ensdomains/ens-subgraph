@@ -21,11 +21,14 @@ Not deployed yet. Follows contracts-v2 v2.0.2. Needs a full re-index.
 ### Changed
 
 - **Sepolia follows the deployment of 2026-12-07** (contracts-v2 #511). The
-  one before it is retired and no longer indexed.
+  one before it is retired and its registries are no longer indexed. Its
+  resolvers still are: ENSv1 names and names in the current registries use
+  them.
 - A factory proxy of an implementation this subgraph does not list is no
   longer made an `ENSv2Registry` when it is deployed. It becomes one, with its
-  implementation filled in, at its first `LabelRegistered`, `LabelReserved` or
-  `ParentUpdated`. Before, every proxy of a new HCA or resolver
+  implementation filled in, at its first `URIUpdated`, `LabelRegistered`,
+  `LabelReserved` or `ParentUpdated`. ENS's own registries emit the first of
+  these while they are created. Before, every proxy of a new HCA or resolver
   implementation would have added a registry row and a permanent data source.
 - `yarn validate` also checks the ENSv2 addresses in `networks.json`, the
   ENSV1Resolver and the Graveyard, reads the `-adhoc` records contracts-v2
@@ -42,6 +45,14 @@ Not deployed yet. Follows contracts-v2 v2.0.2. Needs a full re-index.
   contracts-v2 #501, so the next one needs no change here. Sepolia's
   RootRegistry and ETHRegistry, which are not proxies, clear as well;
   mainnet's do not.
+- A registry on an unlisted implementation, or not deployed through a factory,
+  was indexed from its first name or parent event, so a `uri` or `uriRenderer`
+  set in an earlier block was missing. `URIUpdated` now starts it too. Not
+  covered: registries created before the first indexed ENSv2 block. On Sepolia
+  35 from the retired deployment still register names and have neither.
+- `ENSv2RoleAssignment.resourceEntity` was null for a role granted in the
+  block its registry's data source was created in, for example a name
+  registered in the same block as its registry.
 
 ## v2.3.6 (2026-11-18)
 

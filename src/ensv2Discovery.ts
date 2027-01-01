@@ -6,10 +6,12 @@
 // comes first (startIndexingRegistry):
 //   - ProxyDeployed from a VerifiableFactory, when the implementation is a
 //     known registry (handleProxyDeployed),
-//   - its own first LabelRegistered, LabelReserved or ParentUpdated, seen by
-//     the addressless ENSv2RegistryDiscovery source. This is what covers
-//     registries that were not deployed through a factory, and those running
-//     an implementation ensv2Constants.ts does not list yet.
+//   - its own first URIUpdated, LabelRegistered, LabelReserved or
+//     ParentUpdated, seen by the addressless ENSv2RegistryDiscovery source.
+//     This is what covers registries that were not deployed through a
+//     factory, and those running an implementation ensv2Constants.ts does
+//     not list yet. ENS's own registry proxies emit URIUpdated while they are
+//     initialized, so they are indexed from the block they are created in.
 // Each network has two factories: the current one and the one it replaced,
 // which keeps working and is still used (VerifiableFactoryLegacy).
 // An address that is only named by another registry (as a subregistry or a
@@ -36,6 +38,7 @@ import {
   LabelRegistered,
   LabelReserved,
   ParentUpdated,
+  URIUpdated,
 } from "./types/RootRegistry/PermissionedRegistry";
 import { ProxyDeployed } from "./types/VerifiableFactory/VerifiableFactory";
 import { ENSv2Registry as ENSv2RegistryTemplate } from "./types/templates";
@@ -147,6 +150,14 @@ export function handleRegistryParentUpdated(event: ParentUpdated): void {
   startIndexingRegistry(event.address, event.block);
 }
 
+// UserRegistry and WrapperRegistry emit this in initialize(), and no other
+// proxy a VerifiableFactory deploys for ENS (resolver, HCA) has it. Starting
+// here keeps the URI a registry was created with, and an upgrade it makes
+// before its first name.
+export function handleRegistryURIUpdated(event: URIUpdated): void {
+  startIndexingRegistry(event.address, event.block);
+}
+
 export function getOrCreateRootNamespace(
   rootRegistryId: Bytes,
   block: ethereum.Block
@@ -189,10 +200,13 @@ export function getOrCreateRootNamespace(
 // implementation. Only a known registry implementation makes it a registry
 // here: a new HCA or resolver implementation must not add an ENSv2Registry
 // row and a permanent data source per proxy. A registry on an implementation
-// not listed yet is started by its first name or parent event and finds its
-// implementation in the record. (An upgrade it made before that event, in an
-// earlier block, is not seen. Role grants are: the PermissionedResolver
-// source handles EACRolesChanged from any address.)
+// not listed yet is started by its own first event (ENSv2RegistryDiscovery).
+// For ENS's own registries that is URIUpdated during initialization, just
+// before this event, which then fills the implementation in below; one that
+// starts later finds it in the record. (A third-party registry that emits
+// none of those events when it is created can upgrade in an earlier block
+// unseen. Role grants are seen: the PermissionedResolver source handles
+// EACRolesChanged from any address.)
 export function handleProxyDeployed(event: ProxyDeployed): void {
   let address = event.params.proxyAddress;
   let implementation = event.params.implementation;
@@ -222,8 +236,8 @@ export function handleProxyDeployed(event: ProxyDeployed): void {
   }
 
   // A row may exist from before this event: another registry named the
-  // counterfactual address, or the proxy emitted a parent event while it was
-  // being initialized. It was created without an implementation and so
+  // counterfactual address, or the proxy emitted a URI or parent event while it
+  // was being initialized. It was created without an implementation and so
   // classified UNKNOWN; classify it now the way a fresh row would be.
   let registry = ENSv2Registry.load(address);
   if (registry == null) {
