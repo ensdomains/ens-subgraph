@@ -283,10 +283,14 @@ function getUnregisterKeepingImplAddresses(): Address[] {
     ];
   }
   if (network == "sepolia") {
-    // Both from the retired deployment.
     return [
+      // From the deployments before the current one.
       Address.fromString("0x9bd8a88719068d09ecee662f36c0e3856708366a"),
       Address.fromString("0xbe768b63e5fbbfbb0ae97e9064e0002df8001880"), // WrapperRegistry
+      // Older still, deployed through neither indexed factory. Its proxies get
+      // this implementation from their own Upgraded event, so their kind stays
+      // UNKNOWN.
+      Address.fromString("0xa80338aaa8d23831cea25e858d1774534abb0263"),
     ];
   }
   return [];

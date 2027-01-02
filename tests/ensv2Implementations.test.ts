@@ -91,6 +91,7 @@ test("unregister leaves the slot alone on implementations from before contracts-
   checkImplementation("mainnet", "0xe86a4ef4d7a210aaa1d6a9594fc7add7cd2cf888", false);
   checkImplementation("sepolia", "0x9bd8a88719068d09ecee662f36c0e3856708366a", false);
   checkImplementation("sepolia", "0xbe768b63e5fbbfbb0ae97e9064e0002df8001880", false);
+  checkImplementation("sepolia", "0xa80338aaa8d23831cea25e858d1774534abb0263", false);
 });
 
 test("the RootRegistry and ETHRegistry clear on Sepolia's deployment and not on mainnet's", () => {

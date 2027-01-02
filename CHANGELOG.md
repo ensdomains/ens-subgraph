@@ -21,9 +21,10 @@ Not deployed yet. Follows contracts-v2 v2.0.2. Needs a full re-index.
 ### Changed
 
 - **Sepolia follows the deployment of 2026-12-07** (contracts-v2 #511). The
-  one before it is retired and its registries are no longer indexed. Its
-  resolvers still are: ENSv1 names and names in the current registries use
-  them.
+  one before it is retired: its RootRegistry, ETHRegistry and ETHRegistrar are
+  no longer indexed. Its factory and resolvers still are, from their own
+  deployment blocks, because registries it deployed still register names, and
+  ENSv1 names and names in the current registries use its resolvers.
 - A factory proxy of an implementation this subgraph does not list is no
   longer made an `ENSv2Registry` when it is deployed. It becomes one, with its
   implementation filled in, at its first `URIUpdated`, `LabelRegistered`,
@@ -47,9 +48,7 @@ Not deployed yet. Follows contracts-v2 v2.0.2. Needs a full re-index.
   mainnet's do not.
 - A registry on an unlisted implementation, or not deployed through a factory,
   was indexed from its first name or parent event, so a `uri` or `uriRenderer`
-  set in an earlier block was missing. `URIUpdated` now starts it too. Not
-  covered: registries created before the first indexed ENSv2 block. On Sepolia
-  35 from the retired deployment still register names and have neither.
+  set in an earlier block was missing. `URIUpdated` now starts it too.
 - `ENSv2RoleAssignment.resourceEntity` was null for a role granted in the
   block its registry's data source was created in, for example a name
   registered in the same block as its registry.
