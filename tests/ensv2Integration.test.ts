@@ -17,7 +17,10 @@ import {
   handleTokenResource,
 } from "../src/ensv2Registry";
 import { handleNameRegistered } from "../src/ensv2Registrar";
-import { handleLinked } from "../src/ensv2Resolver";
+import {
+  handleEACRolesChanged as handleResolverEACRolesChanged,
+  handleLinked,
+} from "../src/ensv2Resolver";
 import { nameSlotId, pathNamehash, resourceId, toSlotId } from "../src/ensv2Utils";
 import {
   ExpiryUpdated,
@@ -27,15 +30,18 @@ import {
   EACRolesChanged,
 } from "../src/types/RootRegistry/PermissionedRegistry";
 import { NameRegistered } from "../src/types/ETHRegistrar/ETHRegistrar";
-import { Linked } from "../src/types/PermissionedResolver/PermissionedResolver";
-import { Domain, Registration, WrappedDomain } from "../src/types/schema";
+import {
+  EACRolesChanged as ResolverEACRolesChanged,
+  Linked,
+} from "../src/types/PermissionedResolver/PermissionedResolver";
+import { Domain, ENSv2RoleAssignment, Registration, WrappedDomain } from "../src/types/schema";
 
-const ROOT_REGISTRY = "0xB458D6a3a77919449d03e7A6903C26827c1eC43f";
-const ETH_REGISTRY = "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4";
+const ROOT_REGISTRY = "0x256e2630f8d137066320be9c5cd8fa9766e428f0";
+const ETH_REGISTRY = "0x8883ad83d864b980e4e59616064435a3e4e13da0";
 const ETH_REGISTRAR = "0x8c2E866B439358c41AE05De9cbE8A00BFEFafFcA";
 const OWNER = "0x89205A3A3b2A69De6Dbf7f01ED13B2108B2c43e7";
 const SENDER = "0x11111111111111111111111111111111111111aa";
-const LOCKED_MIGRATION_CONTROLLER = "0x6029a063d69b09D23c52a754a90E4FE43aDac3A8";
+const LOCKED_MIGRATION_CONTROLLER = "0x9d922711a70a824c56aeebf23cee08b016779d7f";
 const GRAVEYARD = "0x0000000000000000000000000000000000dead01";
 const ROOT_NAMEHASH =
   "0x0000000000000000000000000000000000000000000000000000000000000000";
@@ -633,4 +639,46 @@ test("migration projection survives unrelated cross-file activity in the same st
   assert.fieldEquals("Domain", domainId, "registrant", Address.fromString(OWNER).toHexString());
   assert.fieldEquals("Domain", domainId, "owner", Address.fromString(OWNER).toHexString());
   assert.fieldEquals("Registration", registrationId, "registrant", Address.fromString(OWNER).toHexString());
+});
+
+// A name registered in the block its registry's data source is created in:
+// the wildcard PermissionedResolver source handles the block's role grants
+// first, then the registry's own source replays the block.
+test("a role granted before the registry's own source runs is linked to its resource on the replay", () => {
+  dataSourceMock.setNetwork("sepolia");
+  let registry = "0x99999999999999999999999999999999999999b1";
+  let tokenId = slotToken(7);
+  let resource = tokenId;
+  let account = "0x22222222222222222222222222222222222222bb";
+  let grant = createEACRolesChangedEvent(
+    registry, resource, account, BigInt.fromI32(0), BigInt.fromI32(1)
+  );
+  grant.logIndex = BigInt.fromI32(501);
+  let change = createEACRolesChangedEvent(
+    registry, resource, account, BigInt.fromI32(1), BigInt.fromI32(3)
+  );
+  change.logIndex = BigInt.fromI32(502);
+  let assignmentId = registry
+    .concat(bigIntHex32(resource))
+    .concat(account.slice(2));
+
+  handleResolverEACRolesChanged(changetype<ResolverEACRolesChanged>(grant));
+  handleResolverEACRolesChanged(changetype<ResolverEACRolesChanged>(change));
+  assert.assertTrue(
+    !ENSv2RoleAssignment.load(Bytes.fromHexString(assignmentId))!.resourceEntity
+  );
+
+  handleLabelRegistered(
+    createLabelRegisteredEvent(registry, tokenId, Bytes.fromI32(81), "first")
+  );
+  handleTokenResource(createTokenResourceEvent(registry, tokenId, resource));
+  handleEACRolesChanged(grant);
+  assert.fieldEquals(
+    "ENSv2RoleAssignment",
+    assignmentId,
+    "resourceEntity",
+    resourceId(Address.fromString(registry), resource).toHexString()
+  );
+  // The replayed grant does not put back the older bitmap.
+  assert.fieldEquals("ENSv2RoleAssignment", assignmentId, "roleBitmap", "3");
 });

@@ -12,7 +12,9 @@ import {
   TokenRegenerated,
   TokenResource,
   TransferSingle,
+  URIUpdated,
 } from "../src/types/RootRegistry/PermissionedRegistry";
+import { ProxyDeployed } from "../src/types/VerifiableFactory/VerifiableFactory";
 
 export const OWNER = "0x89205A3A3b2A69De6Dbf7f01ED13B2108B2c43e7";
 export const SENDER = "0x11111111111111111111111111111111111111aa";
@@ -334,6 +336,76 @@ export const createTokenRegeneratedEvent = (
   );
   event.parameters.push(
     new ethereum.EventParam("newTokenId", ethereum.Value.fromUnsignedBigInt(newTokenId))
+  );
+  return event;
+};
+
+export const FACTORY = "0x85dd30ad2f0ab38a1e30512ca086f2b64c37ec2e";
+
+export const createProxyDeployedEvent = (
+  proxyAddress: string,
+  implementation: string,
+  factory: string = FACTORY
+): ProxyDeployed => {
+  let mockEvent = newMockEvent();
+  let event = new ProxyDeployed(
+    Address.fromString(factory),
+    mockEvent.logIndex,
+    mockEvent.transactionLogIndex,
+    mockEvent.logType,
+    mockEvent.block,
+    mockEvent.transaction,
+    mockEvent.parameters,
+    mockEvent.receipt
+  );
+  event.parameters = new Array();
+  event.parameters.push(
+    new ethereum.EventParam("sender", ethereum.Value.fromAddress(Address.fromString(SENDER)))
+  );
+  event.parameters.push(
+    new ethereum.EventParam(
+      "proxyAddress",
+      ethereum.Value.fromAddress(Address.fromString(proxyAddress))
+    )
+  );
+  event.parameters.push(
+    new ethereum.EventParam("salt", ethereum.Value.fromUnsignedBigInt(BigInt.fromI32(1)))
+  );
+  event.parameters.push(
+    new ethereum.EventParam(
+      "implementation",
+      ethereum.Value.fromAddress(Address.fromString(implementation))
+    )
+  );
+  return event;
+};
+
+export const createURIUpdatedEvent = (
+  registryAddress: string,
+  uri: string,
+  renderer: string,
+  sender: string
+): URIUpdated => {
+  let mockEvent = newMockEvent();
+  let event = new URIUpdated(
+    Address.fromString(registryAddress),
+    mockEvent.logIndex,
+    mockEvent.transactionLogIndex,
+    mockEvent.logType,
+    mockEvent.block,
+    mockEvent.transaction,
+    mockEvent.parameters,
+    mockEvent.receipt
+  );
+  event.parameters = new Array();
+  event.parameters.push(
+    new ethereum.EventParam("uri", ethereum.Value.fromString(uri))
+  );
+  event.parameters.push(
+    new ethereum.EventParam("renderer", ethereum.Value.fromAddress(Address.fromString(renderer)))
+  );
+  event.parameters.push(
+    new ethereum.EventParam("sender", ethereum.Value.fromAddress(Address.fromString(sender)))
   );
   return event;
 };

@@ -423,7 +423,7 @@ export function handleLabelUnregistered(event: LabelUnregistered): void {
   // implementations keep both on chain (and restore them on a revive), so
   // their slots keep them here too.
   let registry = ENSv2Registry.load(registryId);
-  if (registry != null && clearsOnUnregister(registry.implementation)) {
+  if (registry != null && clearsOnUnregister(event.address, registry.implementation)) {
     let previousSubregistry = slot.subregistry;
     slot.resolver = null;
     slot.resolverAddress = null;

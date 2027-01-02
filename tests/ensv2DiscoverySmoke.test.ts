@@ -17,7 +17,7 @@ const SENDER = "0x89205A3A3b2A69De6Dbf7f01ED13B2108B2c43e7";
 const PROXY_ADDRESS = "0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0";
 const IMPLEMENTATION = "0xe0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0";
 
-test("smoke: handleProxyDeployed runs and creates an ENSv2Registry row", () => {
+test("smoke: handleProxyDeployed runs and records the proxy", () => {
   dataSourceMock.setNetwork("sepolia");
 
   let mockEvent = newMockEvent();
@@ -54,9 +54,9 @@ test("smoke: handleProxyDeployed runs and creates an ENSv2Registry row", () => {
   handleProxyDeployed(event);
 
   assert.fieldEquals(
-    "ENSv2Registry",
-    Address.fromString(PROXY_ADDRESS).toHexString(),
-    "kind",
-    "UNKNOWN"
+    "ENSv2FactoryProxy",
+    PROXY_ADDRESS,
+    "implementation",
+    IMPLEMENTATION
   );
 });

@@ -1,5 +1,6 @@
 import { Address, BigInt, Bytes, crypto, ethereum } from "@graphprotocol/graph-ts";
 import {
+  dataSourceMock,
   afterEach,
   assert,
   clearStore,
@@ -1133,6 +1134,19 @@ test("before the first ENSv2 block an ENSv1 NewResolver is not remembered for a 
   v1NameSelectsResolverBeforeItEmits(node, 26105298);
   assert.fieldEquals("ENSv2Resolver", PERMISSIONED_RESOLVER, "attachmentCount", "0");
   assert.assertTrue(!Domain.load(node.toHexString())!.resolvedAddress);
+});
+
+// Sepolia's registries were redeployed at 12287094; resolvers of the
+// deployment before are still used.
+test("on Sepolia an ENSv1 name is remembered for a resolver of the previous deployment", () => {
+  dataSourceMock.setNetwork("sepolia");
+  let node = Bytes.fromHexString(
+    "0xaaaa000000000000000000000000000000000000000000000000000000000013"
+  );
+  let a = v1NameSelectsResolverBeforeItEmits(node, 11820291);
+  assert.fieldEquals("ENSv2Resolver", PERMISSIONED_RESOLVER, "attachmentCount", "1");
+  assert.fieldEquals("Domain", node.toHexString(), "resolvedAddress", a.toHexString());
+  dataSourceMock.setNetwork("mainnet");
 });
 
 test("an ENSv1 name that selects a PermissionedResolver after its record was linked and set is hydrated from that record", () => {

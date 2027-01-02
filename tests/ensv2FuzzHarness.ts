@@ -43,8 +43,8 @@ import {
   createSubregistryUpdatedEvent,
 } from "./ensv2TestEvents";
 
-export const ROOT_REGISTRY = "0xB458D6a3a77919449d03e7A6903C26827c1eC43f";
-export const ETH_REGISTRY = "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4";
+export const ROOT_REGISTRY = "0x256e2630f8d137066320be9c5cd8fa9766e428f0";
+export const ETH_REGISTRY = "0x8883ad83d864b980e4e59616064435a3e4e13da0";
 export const R1 = "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 export const R2 = "0xa2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2";
 export const OWNER = "0x89205A3A3b2A69De6Dbf7f01ED13B2108B2c43e7";

@@ -29,8 +29,8 @@ import {
   TokenResource,
   TransferBatch,
   TransferSingle,
-  URIUpdated,
 } from "../src/types/RootRegistry/PermissionedRegistry";
+import { createURIUpdatedEvent } from "./ensv2TestEvents";
 import {
   ENSv2NameSlot,
   ENSv2Registry,
@@ -38,8 +38,8 @@ import {
   ENSv2Token,
 } from "../src/types/schema";
 
-const ROOT_REGISTRY = "0xB458D6a3a77919449d03e7A6903C26827c1eC43f";
-const ETH_REGISTRY = "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4";
+const ROOT_REGISTRY = "0x256e2630f8d137066320be9c5cd8fa9766e428f0";
+const ETH_REGISTRY = "0x8883ad83d864b980e4e59616064435a3e4e13da0";
 const OWNER = "0x89205A3A3b2A69De6Dbf7f01ED13B2108B2c43e7";
 const SENDER = "0x11111111111111111111111111111111111111aa";
 const ROOT_NAMEHASH =
@@ -1118,36 +1118,6 @@ test("handleParentUpdated sets canonicalParentRegistry/Label, then clears both w
   assert.assertTrue(!hasParentRegistry);
   assert.assertTrue(!hasParentLabel);
 });
-
-const createURIUpdatedEvent = (
-  registryAddress: string,
-  uri: string,
-  renderer: string,
-  sender: string
-): URIUpdated => {
-  let mockEvent = newMockEvent();
-  let event = new URIUpdated(
-    Address.fromString(registryAddress),
-    mockEvent.logIndex,
-    mockEvent.transactionLogIndex,
-    mockEvent.logType,
-    mockEvent.block,
-    mockEvent.transaction,
-    mockEvent.parameters,
-    mockEvent.receipt
-  );
-  event.parameters = new Array();
-  event.parameters.push(
-    new ethereum.EventParam("uri", ethereum.Value.fromString(uri))
-  );
-  event.parameters.push(
-    new ethereum.EventParam("renderer", ethereum.Value.fromAddress(Address.fromString(renderer)))
-  );
-  event.parameters.push(
-    new ethereum.EventParam("sender", ethereum.Value.fromAddress(Address.fromString(sender)))
-  );
-  return event;
-};
 
 test("handleURIUpdated sets uri/uriRenderer on the registry, and a later call overwrites both", () => {
   dataSourceMock.setNetwork("sepolia");

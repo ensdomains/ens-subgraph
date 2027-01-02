@@ -28,7 +28,8 @@ import {
   handleLinked,
 } from "../src/ensv2Resolver";
 import { namespaceId, pathNamehash, registryNamespaceIndexId, resolverLinkId } from "../src/ensv2Utils";
-import { getOrCreateRegistry } from "../src/ensv2Discovery";
+import { getOrCreateRegistry, handleProxyDeployed } from "../src/ensv2Discovery";
+import { createProxyDeployedEvent } from "./ensv2TestEvents";
 import { createResolverID, handleAddrChanged } from "../src/resolver";
 import { AddrChanged } from "../src/types/Resolver/Resolver";
 import {
@@ -52,8 +53,8 @@ import {
   Upgraded,
 } from "../src/types/RootRegistry/PermissionedRegistry";
 
-const ROOT_REGISTRY = "0xB458D6a3a77919449d03e7A6903C26827c1eC43f";
-const ETH_REGISTRY = "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4";
+const ROOT_REGISTRY = "0x256e2630f8d137066320be9c5cd8fa9766e428f0";
+const ETH_REGISTRY = "0x8883ad83d864b980e4e59616064435a3e4e13da0";
 const OWNER = "0x89205A3A3b2A69De6Dbf7f01ED13B2108B2c43e7";
 const OWNER_2 = "0xF0205A3A3b2A69De6Dbf7f01ED13B2108B2c4321";
 const SENDER = "0x11111111111111111111111111111111111111aa";
@@ -1983,13 +1984,7 @@ test("unregister on a registry with the fixed UserRegistry implementation clears
   dataSourceMock.setNetwork("sepolia");
   const PARENT = "0xd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1";
   const CHILD = "0xd2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2";
-  let parent = Address.fromString(PARENT);
-  getOrCreateRegistry(
-    parent,
-    parent,
-    newMockEvent().block,
-    Address.fromString("0x0822d199699f0a9D378617817a1439663234a126")
-  );
+  handleProxyDeployed(createProxyDeployedEvent(PARENT, "0x0822d199699f0a9D378617817a1439663234a126"));
 
   let xPath = setupUnregisterScenario(PARENT, CHILD);
   let xSlot = slotIdFor(PARENT, 1);
@@ -2152,8 +2147,7 @@ test("a registry upgraded in place to the fixed implementation clears resolver a
   const CHILD = "0xd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4";
   const OLD_USER_IMPL = "0x9BD8a88719068D09ecee662f36C0E3856708366a";
   const FIXED_USER_IMPL = "0x0822d199699f0a9D378617817a1439663234a126";
-  let parent = Address.fromString(PARENT);
-  getOrCreateRegistry(parent, parent, newMockEvent().block, Address.fromString(OLD_USER_IMPL));
+  handleProxyDeployed(createProxyDeployedEvent(PARENT, OLD_USER_IMPL));
   assert.fieldEquals("ENSv2Registry", PARENT.toLowerCase(), "kind", "USER");
 
   handleUpgraded(createUpgradedEvent(PARENT, FIXED_USER_IMPL));
@@ -2170,10 +2164,9 @@ test("an upgrade keeps a registry's kind and classifies one that was not yet cla
   dataSourceMock.setNetwork("sepolia");
   const WRAPPER = "0xd5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5";
   const UNCLASSIFIED = "0xd6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6";
-  const WRAPPER_IMPL = "0xBe768b63E5fBBFBB0Ae97E9064E0002dF8001880";
+  const WRAPPER_IMPL = "0x5e3f47539c2f3792a8ebf71e420f957ddf07f5dc";
   const NEW_IMPL = "0x7777777777777777777777777777777777777701";
-  let wrapper = Address.fromString(WRAPPER);
-  getOrCreateRegistry(wrapper, wrapper, newMockEvent().block, Address.fromString(WRAPPER_IMPL));
+  handleProxyDeployed(createProxyDeployedEvent(WRAPPER, WRAPPER_IMPL));
   handleUpgraded(createUpgradedEvent(WRAPPER, NEW_IMPL));
   assert.fieldEquals("ENSv2Registry", WRAPPER.toLowerCase(), "kind", "WRAPPER");
   assert.fieldEquals("ENSv2Registry", WRAPPER.toLowerCase(), "implementation", NEW_IMPL.toLowerCase());
@@ -2210,7 +2203,7 @@ test("a name that selects a PermissionedResolver before it is deployed picks up 
 test("names pointed at the ENSV1Resolver are not tracked as resolver attachments", () => {
   dataSourceMock.setNetwork("sepolia");
   const CHILD_REGISTRY = "0x69696969696969696969696969696969696969bb";
-  const ENSV1_RESOLVER = "0x322b7581ca210a69c6d0e0d7c88a7688d2789cb0";
+  const ENSV1_RESOLVER = "0x551480f1492c616526badad2c84ae3e13524c9f6";
   registerChildName(CHILD_REGISTRY, Bytes.fromI32(66), Bytes.fromI32(67));
   handleResolverUpdated(createResolverUpdatedEvent(CHILD_REGISTRY, slotToken(1), ENSV1_RESOLVER));
   assert.fieldEquals("ENSv2Resolver", ENSV1_RESOLVER, "attachmentCount", "0");

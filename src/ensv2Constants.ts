@@ -16,8 +16,8 @@ export function getMigrationControllers(): Address[] {
   }
   if (network == "sepolia") {
     return [
-      Address.fromString("0x6029a063d69b09D23c52a754a90E4FE43aDac3A8"), // LockedMigrationController
-      Address.fromString("0x2a35B94DF22cc7354570be2284655E2CDC0e64A2"), // UnlockedMigrationController
+      Address.fromString("0x9d922711a70a824c56aeebf23cee08b016779d7f"), // LockedMigrationController
+      Address.fromString("0x2ef97622168416501795149d14ca7c7ae9f5bd47"), // UnlockedMigrationController
     ];
   }
   log.critical(
@@ -27,15 +27,18 @@ export function getMigrationControllers(): Address[] {
   return [];
 }
 
-// Use .equals() for graph-ts Address comparison.
-export function isMigrationController(sender: Address): boolean {
-  let controllers = getMigrationControllers();
-  for (let i = 0; i < controllers.length; i++) {
-    if (controllers[i].equals(sender)) {
+function includes(addresses: Address[], address: Bytes): boolean {
+  for (let i = 0; i < addresses.length; i++) {
+    // Use .equals() for graph-ts Address comparison.
+    if (addresses[i].equals(address)) {
       return true;
     }
   }
   return false;
+}
+
+export function isMigrationController(sender: Address): boolean {
+  return includes(getMigrationControllers(), sender);
 }
 
 // The ENSv2 migration parks retired ENSv1 state (registry owner, BaseRegistrar
@@ -44,6 +47,11 @@ export function isMigrationController(sender: Address): boolean {
 // list (empty for unknown networks) so callers never compare a nullable
 // Address: Bytes overloads ==/!=, and a null comparison crashes the
 // AssemblyScript compiler (compileBinaryOverload).
+//
+// Only Graveyards of the indexed deployment belong here. A name handed to the
+// Graveyard of a retired testnet deployment has no ENSv2 name in this one, so
+// nothing would ever replace its former holder; ENSv1 says the Graveyard holds
+// it, and that is what is shown.
 export function getGraveyardAddresses(): Address[] {
   let network = dataSource.network();
   if (network == "mainnet") {
@@ -53,7 +61,7 @@ export function getGraveyardAddresses(): Address[] {
   }
   if (network == "sepolia") {
     return [
-      Address.fromString("0xb58a90a39d13cce1d0e192b5da5c47640855b04d"),
+      Address.fromString("0x561645a7a1a12da2224fcafbce6f53ba12aa38d6"),
     ];
   }
   return [];
@@ -63,33 +71,21 @@ export function getGraveyardAddresses(): Address[] {
 // Graveyard retires expired ENSv1 .eth names and their subnames through
 // Graveyard.clear() (see legacyGovernance.ts).
 export function isGraveyard(address: Address): boolean {
-  let graveyards = getGraveyardAddresses();
-  for (let i = 0; i < graveyards.length; i++) {
-    if (graveyards[i].equals(address)) {
-      return true;
-    }
-  }
-  return false;
+  return includes(getGraveyardAddresses(), address);
 }
 
 // GraveyardRepairer (contracts-v2 src/migration/GraveyardRepairer.sol) re-registers
 // lapsed names whose v1 registry record a holder handed to the Graveyard with
 // their own resolver: BaseRegistrar.register(id, repairer, ~uint64 max),
 // resolver cleared, record and token handed to the Graveyard. Not deployed
-// on any network yet (contracts-v2 docs/addresses, 2026-11-11); add the
+// on any network yet (contracts-v2 v2.0.2); add the
 // address here once it is.
 export function getGraveyardRepairerAddresses(): Address[] {
   return [];
 }
 
 export function isGraveyardRepairer(address: Address): boolean {
-  let repairers = getGraveyardRepairerAddresses();
-  for (let i = 0; i < repairers.length; i++) {
-    if (repairers[i].equals(address)) {
-      return true;
-    }
-  }
-  return false;
+  return includes(getGraveyardRepairerAddresses(), address);
 }
 
 // A registration of an expired ENSv1 .eth name to one of these is a
@@ -121,6 +117,24 @@ export function getEnsv2FirstBlock(): BigInt {
     return BigInt.fromI32(26105299);
   }
   if (network == "sepolia") {
+    return BigInt.fromI32(12287094);
+  }
+  return BigInt.zero();
+}
+
+// First block from which an ENSv1 name can select a PermissionedResolver whose
+// events are indexed (ensRegistry.ts, recordResolverAttachment). Resolvers
+// outlive the registries they were deployed with: on Sepolia, ENSv1 names and
+// names in the current registries still use resolvers of the deployment before
+// this one, so this and the PermissionedResolver start block stay at that
+// deployment's while getEnsv2FirstBlock follows the registries. 0 (always
+// remember) for other networks.
+export function getPermissionedResolverFirstBlock(): BigInt {
+  let network = dataSource.network();
+  if (network == "mainnet") {
+    return BigInt.fromI32(26105299);
+  }
+  if (network == "sepolia") {
     return BigInt.fromI32(11820291);
   }
   return BigInt.zero();
@@ -135,8 +149,9 @@ export function getV2GracePeriod(): BigInt {
   if (network == "mainnet" || network == "sepolia") {
     // 28 days (2,419,200s) — contracts-v2/contracts/script/deploy-constants.ts
     // sets GRACE_PERIOD_V2 to this. Verified against the current Sepolia
-    // ETHRenewerV1 deployment (0xf2ece44980778966b8a0fccb3a9e339440f6e045):
-    // GRACE_PERIOD() returns 7776001, exactly PREMIGRATION_BONUS_PERIOD
+    // deployment: ETHRegistrar (0xcb652d346b20cddeccae9083bcf4b3a0a7999e4c)
+    // GRACE_PERIOD() returns 2419200, and ETHRenewerV1
+    // (0x1deb5c9fbaeeaf507a812c955c62f456f439561c) returns 7776001, exactly PREMIGRATION_BONUS_PERIOD
     // (5356801) + GRACE_PERIOD_V2 (2419200).
     return BigInt.fromI32(2419200);
   }
@@ -157,7 +172,7 @@ export function getRootRegistryAddress(): Address {
     return Address.fromString("0x2553c09be6447beffdb86fa622ad41fb8f77a91e");
   }
   if (network == "sepolia") {
-    return Address.fromString("0xB458D6a3a77919449d03e7A6903C26827c1eC43f");
+    return Address.fromString("0x256e2630f8d137066320be9c5cd8fa9766e428f0");
   }
   log.critical(
     "getRootRegistryAddress: no RootRegistry address configured for network '{}'. Refusing to silently return the zero address (which would collapse every registry-id/kind lookup onto one bogus bucket) — add the real address for this network or fix the manifest's network label.",
@@ -172,7 +187,7 @@ export function getEthRegistryAddress(): Address {
     return Address.fromString("0xf60aba43e1f7f3dab1186ff03b561401c9df85e2");
   }
   if (network == "sepolia") {
-    return Address.fromString("0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4");
+    return Address.fromString("0x8883ad83d864b980e4e59616064435a3e4e13da0");
   }
   log.critical(
     "getEthRegistryAddress: no ETHRegistry address configured for network '{}'. Refusing to silently return the zero address (which would collapse every ENSv2Registration id onto one bogus bucket) — add the real address for this network or fix the manifest's network label.",
@@ -182,107 +197,125 @@ export function getEthRegistryAddress(): Address {
 }
 
 // Implementation (not proxy) addresses behind VerifiableFactory.ProxyDeployed
-// — the signal kindForAddress uses to classify a template-discovered
-// registry as USER/WRAPPER, and to tell a resolver deployment apart from a
-// registry one. Values are configured from the deployment artifacts for each
-// network. Address comparison is byte-level, so checksum casing has no effect.
-export function getUserRegistryImplAddress(): Address {
+// — the signal kindForAddress uses to classify a registry as USER or WRAPPER.
+// Each list starts with the implementation in the network's current
+// deployment records (`yarn validate` checks that one); the rest are other
+// implementations live proxies run. When a new one is deployed, put it first
+// and keep the old ones: proxies are not upgraded for their owners.
+//
+// An implementation missing here is not lost. Its proxies are recorded
+// (ENSv2FactoryProxy), and a registry among them is indexed from its first
+// URI, name or parent event with kind UNKNOWN (ensv2Discovery.ts).
+export function getUserRegistryImplAddresses(): Address[] {
   let network = dataSource.network();
   if (network == "mainnet") {
-    return Address.fromString("0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72");
+    return [
+      Address.fromString("0x3269b830b61b3186dc6d2f57cab118e2fbc3e2df"), // 2026-11-17, contracts-v2 #501, #505, #506
+      Address.fromString("0x86013382f943c6214e1433d1e64936f4000925cb"), // 2026-11-11, #501
+      Address.fromString("0x43d937f91ec7597c096a1e2e6b7cbd2ddcaeb23d"),
+      Address.fromString("0x664814f5bd5e6e617742029fa781bbee6c230dc0"),
+      Address.fromString("0xc927bcaa77cd7be283518760896be0cf3cfbe08d"), // used by the ENS app until 2026-12
+      Address.fromString("0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72"),
+      Address.fromString("0x75ff9adbcfce2469b097ac68f6ae650eae1351bb"),
+    ];
   }
   if (network == "sepolia") {
-    return Address.fromString("0x9BD8a88719068D09ecee662f36C0E3856708366a");
+    return [
+      Address.fromString("0xfbf40d9eb1938c88609144c0307343a0ff42d1f1"), // 2026-12-07
+      // From the retired deployment; its factory still works.
+      Address.fromString("0x0822d199699f0a9d378617817a1439663234a126"), // #501
+      Address.fromString("0x9bd8a88719068d09ecee662f36c0e3856708366a"),
+    ];
   }
   log.critical(
-    "getUserRegistryImplAddress: no UserRegistry implementation address configured for network '{}'. Refusing to silently return the zero address (which would misclassify every USER registry as UNKNOWN) — add the real address for this network or fix the manifest's network label.",
+    "getUserRegistryImplAddresses: no UserRegistry implementation address configured for network '{}'. Refusing to silently return an empty list (which would misclassify every USER registry as UNKNOWN) — add the real address for this network or fix the manifest's network label.",
     [network]
   );
-  return Address.zero();
-}
-
-// Further implementations that VerifiableFactory proxies may point at and
-// that must still classify as USER. The canonical artifact address above is
-// what `yarn validate` checks; these are implementations observed on-chain
-// that the deployment records do not (yet) list. Mainnet: the ENS app and
-// ENSjs deploy user registries against 0xC927bCaA… (first seen at block
-// 26288738, 286 proxies by 2026-10-30), while namechain's addresses.md still
-// records 0xfaa23592… (960 proxies). Both are live, so both count.
-export function getAdditionalUserRegistryImplAddresses(): Address[] {
-  let network = dataSource.network();
-  if (network == "mainnet") {
-    return [
-      Address.fromString("0xC927bCaA77cd7bE283518760896Be0CF3Cfbe08d"), // UserRegistryImpl used by the ENS app / ENSjs
-      // Later UserRegistryImpl deployments (contracts-v2 deployments/mainnet*):
-      Address.fromString("0x75ff9adbcfce2469b097ac68f6ae650eae1351bb"), // mainnet-redeploy-20261026
-      Address.fromString("0x664814F5bD5E6E617742029fA781bbee6c230Dc0"),
-      Address.fromString("0x43d937F91eC7597c096A1e2e6B7cbd2ddcAEb23D"),
-      Address.fromString("0x86013382f943c6214e1433d1e64936f4000925cb"), // fixed impl (mainnet-adhoc)
-    ];
-  }
-  if (network == "sepolia") {
-    return [
-      Address.fromString("0x0822d199699f0a9D378617817a1439663234a126"), // fixed impl
-    ];
-  }
   return [];
-}
-
-// Registry implementations whose unregister() also clears the slot's
-// resolver and subregistry without emitting events (contracts-v2 #501). A
-// registry runs one when its proxy was deployed with it or upgraded to it
-// in place (handleUpgraded follows ERC1967 Upgraded). The WrapperRegistry
-// implementation with #501 is not deployed yet; add it here when it is.
-export function getUnregisterClearingImplAddresses(): Address[] {
-  let network = dataSource.network();
-  if (network == "mainnet") {
-    return [Address.fromString("0x86013382f943c6214e1433d1e64936f4000925cb")];
-  }
-  if (network == "sepolia") {
-    return [Address.fromString("0x0822d199699f0a9D378617817a1439663234a126")];
-  }
-  return [];
-}
-
-export function clearsOnUnregister(implementation: Bytes | null): boolean {
-  if (!implementation) {
-    return false;
-  }
-  let impls = getUnregisterClearingImplAddresses();
-  for (let i = 0; i < impls.length; i++) {
-    if (implementation!.equals(impls[i])) {
-      return true;
-    }
-  }
-  return false;
 }
 
 export function isUserRegistryImpl(implementation: Bytes): boolean {
-  if (implementation.equals(getUserRegistryImplAddress())) {
-    return true;
-  }
-  let extra = getAdditionalUserRegistryImplAddresses();
-  for (let i = 0; i < extra.length; i++) {
-    if (implementation.equals(extra[i])) {
-      return true;
-    }
-  }
-  return false;
+  return includes(getUserRegistryImplAddresses(), implementation);
 }
 
-export function getWrapperRegistryImplAddress(): Address {
+export function getWrapperRegistryImplAddresses(): Address[] {
   let network = dataSource.network();
   if (network == "mainnet") {
-    return Address.fromString("0xe86a4ef4d7a210aaa1d6a9594fc7add7cd2cf888");
+    return [Address.fromString("0xe86a4ef4d7a210aaa1d6a9594fc7add7cd2cf888")];
   }
   if (network == "sepolia") {
-    return Address.fromString("0xBe768b63E5fBBFBB0Ae97E9064E0002dF8001880");
+    return [
+      Address.fromString("0x5e3f47539c2f3792a8ebf71e420f957ddf07f5dc"), // 2026-12-07
+      // From the retired deployment; its factory still works.
+      Address.fromString("0xbe768b63e5fbbfbb0ae97e9064e0002df8001880"),
+    ];
   }
   log.critical(
-    "getWrapperRegistryImplAddress: no WrapperRegistry implementation address configured for network '{}'. Refusing to silently return the zero address (which would misclassify every WRAPPER registry as UNKNOWN) — add the real address for this network or fix the manifest's network label.",
+    "getWrapperRegistryImplAddresses: no WrapperRegistry implementation address configured for network '{}'. Refusing to silently return an empty list (which would misclassify every WRAPPER registry as UNKNOWN) — add the real address for this network or fix the manifest's network label.",
     [network]
   );
-  return Address.zero();
+  return [];
+}
+
+export function isWrapperRegistryImpl(implementation: Bytes): boolean {
+  return includes(getWrapperRegistryImplAddresses(), implementation);
+}
+
+// Registry implementations from before contracts-v2 #501. Their unregister()
+// leaves the slot's resolver and subregistry in place; every later contracts-v2
+// one clears both without emitting events. An implementation that is not on
+// the list is assumed to be a later one, so that the next ENS deployment is
+// handled before this file knows it. The assumption is wrong for a copy of the
+// older code deployed at another address: its unregistered slots lose both
+// fields here and keep them on chain. That only shows if such a name is
+// renewed after it was unregistered; until then it resolves to nothing either
+// way. Add the address here if one comes into use.
+function getUnregisterKeepingImplAddresses(): Address[] {
+  let network = dataSource.network();
+  if (network == "mainnet") {
+    return [
+      Address.fromString("0xc927bcaa77cd7be283518760896be0cf3cfbe08d"),
+      Address.fromString("0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72"),
+      Address.fromString("0x43d937f91ec7597c096a1e2e6b7cbd2ddcaeb23d"),
+      Address.fromString("0x664814f5bd5e6e617742029fa781bbee6c230dc0"),
+      Address.fromString("0x75ff9adbcfce2469b097ac68f6ae650eae1351bb"),
+      Address.fromString("0xe86a4ef4d7a210aaa1d6a9594fc7add7cd2cf888"), // WrapperRegistry
+    ];
+  }
+  if (network == "sepolia") {
+    return [
+      // From the deployments before the current one.
+      Address.fromString("0x9bd8a88719068d09ecee662f36c0e3856708366a"),
+      Address.fromString("0xbe768b63e5fbbfbb0ae97e9064e0002df8001880"), // WrapperRegistry
+      // Older still, deployed through neither indexed factory. Its proxies get
+      // this implementation from their own Upgraded event, so their kind stays
+      // UNKNOWN.
+      Address.fromString("0xa80338aaa8d23831cea25e858d1774534abb0263"),
+    ];
+  }
+  return [];
+}
+
+// Whether the registry's unregister() also clears the slot's resolver and
+// subregistry. A registry runs the implementation its proxy was deployed with
+// or upgraded to (handleUpgraded). The RootRegistry and ETHRegistry are not
+// proxies and have none: mainnet's predate #501, Sepolia's (2026-12-07)
+// include it. Any other registry without one was not deployed through a
+// VerifiableFactory; its code is unknown, and its slots are left as they are.
+export function clearsOnUnregister(
+  registry: Address,
+  implementation: Bytes | null
+): boolean {
+  if (implementation) {
+    return !includes(getUnregisterKeepingImplAddresses(), implementation!);
+  }
+  if (
+    registry.equals(getRootRegistryAddress()) ||
+    registry.equals(getEthRegistryAddress())
+  ) {
+    return dataSource.network() != "mainnet";
+  }
+  return false;
 }
 
 // ENSV1Resolver: the resolver ENSv2 sets on names reserved for migration. It
@@ -294,7 +327,7 @@ export function getEnsV1ResolverAddress(): Address {
     return Address.fromString("0x394d8eb4a4fdf599384deab25f31d111d755c398");
   }
   if (network == "sepolia") {
-    return Address.fromString("0x322b7581ca210a69c6d0e0d7c88a7688d2789cb0");
+    return Address.fromString("0x551480f1492c616526badad2c84ae3e13524c9f6");
   }
   log.critical(
     "getEnsV1ResolverAddress: no ENSV1Resolver address configured for network '{}'. Add the real address for this network or fix the manifest's network label.",
@@ -303,39 +336,28 @@ export function getEnsV1ResolverAddress(): Address {
   return Address.zero();
 }
 
-export function getPermissionedResolverImplAddress(): Address {
+// StandaloneHCAFactory (HCA = Hierarchical Context Authority, an optional
+// ENS execution account — see contracts-v2/docs/HCA.md) deploys its proxies
+// through a VerifiableFactory, so every HCA fires the same ProxyDeployed event
+// a registry does. These get an ENSv2HCA row. The current one is first.
+export function getStandaloneHCAImplAddresses(): Address[] {
   let network = dataSource.network();
   if (network == "mainnet") {
-    return Address.fromString("0x565b0f456a04ac9b48758190e90030623cff57c5");
+    return [Address.fromString("0x116f462fa078ec0009e9b25dcd60309e70aac4f4")];
   }
   if (network == "sepolia") {
-    return Address.fromString("0x115eb53F0c60696633855F90b138178Fb40b2b2C");
+    return [
+      Address.fromString("0x33a32aecf5309da11d03bf21478e6b7c41d9f75e"),
+      Address.fromString("0xc940e5c5bf263c0e097054aecf73826769a72cee"), // retired deployment
+    ];
   }
   log.critical(
-    "getPermissionedResolverImplAddress: no PermissionedResolver implementation address configured for network '{}'. Refusing to silently return the zero address (which would fail to recognize resolver ProxyDeployed events, creating a bogus ENSv2Registry row for each one) — add the real address for this network or fix the manifest's network label.",
+    "getStandaloneHCAImplAddresses: no StandaloneHCA implementation address configured for network '{}'. Refusing to silently return an empty list (which would leave every HCA without an ENSv2HCA row) — add the real address for this network or fix the manifest's network label.",
     [network]
   );
-  return Address.zero();
+  return [];
 }
 
-// StandaloneHCAFactory (HCA = Hierarchical Context Authority, an optional
-// ENS execution account — see contracts-v2/docs/HCA.md) shares this
-// deployment's VerifiableFactory instance rather than deploying its own, so
-// every HCA proxy fires the identical ProxyDeployed event a registry
-// deployment does. Without recognizing this implementation, kindForAddress
-// falls through to UNKNOWN and handleProxyDeployed wrongly creates an
-// ENSv2Registry row for it; an HCA is not a registry.
-export function getStandaloneHCAImplAddress(): Address {
-  let network = dataSource.network();
-  if (network == "mainnet") {
-    return Address.fromString("0x116f462fa078ec0009e9b25dcd60309e70aac4f4");
-  }
-  if (network == "sepolia") {
-    return Address.fromString("0xC940e5C5bF263C0e097054AECf73826769A72CEE");
-  }
-  log.critical(
-    "getStandaloneHCAImplAddress: no StandaloneHCA implementation address configured for network '{}'. Refusing to silently return the zero address (which would fail to recognize HCA ProxyDeployed events, creating a bogus ENSv2Registry row for each one) — add the real address for this network or fix the manifest's network label.",
-    [network]
-  );
-  return Address.zero();
+export function isStandaloneHCAImpl(implementation: Bytes): boolean {
+  return includes(getStandaloneHCAImplAddresses(), implementation);
 }

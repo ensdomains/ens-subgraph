@@ -3,9 +3,59 @@
 Version labels match the Subgraph Studio deployments of the mainnet subgraph
 `5XqPmWe6gjyrJtFn9cLy237i4cWw2j9HcUJEXsP5qGtH`.
 
+## v2.4.0 (unreleased)
+
+Not deployed yet. Follows contracts-v2 v2.0.2. Needs a full re-index.
+
+### Added
+
+- The `VerifiableFactory` that replaced the first one on mainnet
+  (`0x6b9b…053f`, block 26446971). The first keeps working and stays indexed,
+  as the `VerifiableFactoryLegacy` data source. Names in registries from the
+  new factory were indexed before too, from their first event, but without an
+  implementation unless the registry's deployment was in the same block, and
+  a registry with no names had no row.
+- `ENSv2FactoryProxy`: one row for every proxy either factory deployed, with
+  its factory, implementation and deployer.
+
+### Changed
+
+- **Sepolia follows the deployment of 2026-12-07** (contracts-v2 #511). The
+  one before it is retired: its RootRegistry, ETHRegistry and ETHRegistrar are
+  no longer indexed. Its factory and resolvers still are, from their own
+  deployment blocks, because registries it deployed still register names, and
+  ENSv1 names and names in the current registries use its resolvers.
+- A factory proxy of an implementation this subgraph does not list is no
+  longer made an `ENSv2Registry` when it is deployed. It becomes one, with its
+  implementation filled in, at its first `URIUpdated`, `LabelRegistered`,
+  `LabelReserved` or `ParentUpdated`. ENS's own registries emit the first of
+  these while they are created. Before, every proxy of a new HCA or resolver
+  implementation would have added a registry row and a permanent data source.
+- `yarn validate` also checks the ENSv2 addresses in `networks.json`, the
+  ENSV1Resolver and the Graveyard, reads the `-adhoc` records contracts-v2
+  keeps for single redeployments, and accepts `CONTRACTS_V2_DIR`.
+
+### Fixed
+
+- Registries on the UserRegistry implementation of 2026-11-17
+  (`0x3269…e2df`) had kind `UNKNOWN` (255 on 2026-12-29) and are now `USER`.
+- Names unregistered in those registries kept their resolver and subregistry
+  in `ENSv2NameSlot` (22 names). The implementation clears both without an
+  event, which the subgraph only mirrored for one listed implementation. It
+  now does so for every implementation except the known ones from before
+  contracts-v2 #501, so the next one needs no change here. Sepolia's
+  RootRegistry and ETHRegistry, which are not proxies, clear as well;
+  mainnet's do not.
+- A registry on an unlisted implementation, or not deployed through a factory,
+  was indexed from its first name or parent event, so a `uri` or `uriRenderer`
+  set in an earlier block was missing. `URIUpdated` now starts it too.
+- `ENSv2RoleAssignment.resourceEntity` was null for a role granted in the
+  block its registry's data source was created in, for example a name
+  registered in the same block as its registry.
+
 ## v2.3.6 (2026-11-18)
 
-Not deployed yet. Includes everything in v2.3.5.
+Deployed. Includes everything in v2.3.5.
 
 ### Fixed
 

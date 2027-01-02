@@ -14,6 +14,43 @@ import {
   ENSv2RoleChange,
 } from "./types/schema";
 
+// Fixed-width concatenation needs no delimiter.
+function roleAssignmentId(
+  contractId: Bytes,
+  resource: BigInt,
+  account: Address
+): Bytes {
+  return Bytes.fromByteArray(
+    concat(concat(contractId, uint256ToByteArray(resource)), account)
+  );
+}
+
+// A registry's data source that is created in a block receives that block's
+// events after every static source has handled them. The grant of a name
+// registered in that block is then processed first by the wildcard source,
+// before the registry's own TokenResource has created the ENSv2Resource.
+// The registry's dispatch of the same grant comes after it, and adds the
+// link. Nothing else is touched: a later change in the block may already have
+// set the role bitmap.
+function linkRegistryResource(
+  contractId: Bytes,
+  resource: BigInt,
+  account: Address
+): void {
+  let assignment = ENSv2RoleAssignment.load(
+    roleAssignmentId(contractId, resource, account)
+  );
+  if (assignment == null || assignment.resourceEntity) {
+    return;
+  }
+  let resourceEntity = ENSv2Resource.load(resourceId(contractId, resource));
+  if (resourceEntity == null) {
+    return;
+  }
+  assignment.resourceEntity = resourceEntity.id;
+  assignment.save();
+}
+
 export function processEACRolesChanged(
   contract: Address,
   resource: BigInt,
@@ -34,21 +71,15 @@ export function processEACRolesChanged(
   let historyId = Bytes.fromByteArray(
     concat(uint256ToByteArray(block.number), uint256ToByteArray(logIndex))
   );
+  let contractId: Bytes = contract;
   if (ENSv2RoleChange.load(historyId) != null) {
+    linkRegistryResource(contractId, resource, account);
     return;
   }
 
-  let contractId: Bytes = contract;
   let accountEntity = createOrLoadAccount(account);
 
-  // Fixed-width concatenation needs no delimiter. Account IDs are strings,
-  // so convert the account back to its 20-byte address representation.
-  let id = Bytes.fromByteArray(
-    concat(
-      concat(contractId, uint256ToByteArray(resource)),
-      Bytes.fromHexString(accountEntity.id)
-    )
-  );
+  let id = roleAssignmentId(contractId, resource, account);
   let assignment = ENSv2RoleAssignment.load(id);
   if (assignment == null) {
     assignment = new ENSv2RoleAssignment(id);

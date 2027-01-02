@@ -47,10 +47,10 @@ import {
 import { createNewOwnerEvent, setEthOwner } from "./testUtils";
 
 // Sepolia deployment (ensv2Constants.ts).
-const ROOT_REGISTRY = "0xB458D6a3a77919449d03e7A6903C26827c1eC43f";
-const ETH_REGISTRY = "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4";
-const GRAVEYARD = "0xb58a90a39d13cce1d0e192b5da5c47640855b04d";
-const LOCKED_MIGRATION_CONTROLLER = "0x6029a063d69b09D23c52a754a90E4FE43aDac3A8";
+const ROOT_REGISTRY = "0x256e2630f8d137066320be9c5cd8fa9766e428f0";
+const ETH_REGISTRY = "0x8883ad83d864b980e4e59616064435a3e4e13da0";
+const GRAVEYARD = "0x561645a7a1a12da2224fcafbce6f53ba12aa38d6";
+const LOCKED_MIGRATION_CONTROLLER = "0x9d922711a70a824c56aeebf23cee08b016779d7f";
 const NAME_WRAPPER = "0xd4416b13d2b3a9abae7acd5d6c2bbdbe25686401";
 const ZERO = "0x0000000000000000000000000000000000000000";
 const ROOT_NAMEHASH =
@@ -96,7 +96,7 @@ let logIndex = 0;
 function stamp<T extends ethereum.Event>(event: T, timestamp: string): T {
   event.logIndex = BigInt.fromI32(++logIndex);
   event.block.timestamp = BigInt.fromString(timestamp);
-  event.block.number = BigInt.fromI32(12000000);
+  event.block.number = BigInt.fromI32(20000000);
   return event;
 }
 

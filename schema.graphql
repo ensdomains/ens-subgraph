@@ -514,7 +514,7 @@ type ENSv2Registry @entity(immutable: false) {
   canonicalMaterializations: Int!
   aliasMaterializations: Int!
   # True once the registry's own events are indexed: it is the RootRegistry
-  # or ETHRegistry, it was deployed through VerifiableFactory, or it has
+  # or ETHRegistry, it is a factory proxy of a known registry, or it has
   # emitted LabelRegistered, LabelReserved or ParentUpdated. False for an
   # address that a name merely points at, or that a registry names as its
   # parent, and that has emitted nothing itself.
@@ -540,6 +540,19 @@ type ENSv2Registry @entity(immutable: false) {
 # or ETHRegistry directly — the nonzero network-wide topic0 count is
 # collisions with unrelated ERC1155 contracts on the same chain, since
 # URI(string,uint256) is a very common signature).
+
+# Every proxy a VerifiableFactory deployed: registries, resolvers, HCAs, and
+# anything else, since anyone can deploy a proxy of any implementation. The
+# implementation here is the one it was deployed with; for a registry,
+# ENSv2Registry.implementation follows later upgrades.
+type ENSv2FactoryProxy @entity(immutable: true) {
+  id: Bytes! # proxy address
+  factory: Bytes! # the VerifiableFactory that deployed it
+  implementation: Bytes!
+  deployer: Bytes! # ProxyDeployed's `sender`, the caller of the factory
+  discoveredAt: BigInt!
+  createdAtBlock: BigInt!
+}
 
 # HCA (Hierarchical Context Authority) proxies are deployed through the same
 # VerifiableFactory this subgraph already indexes for ENSv2Registry proxies

@@ -4,10 +4,16 @@
 // (ENSv2Registry.indexed). The RootRegistry and ETHRegistry are static data
 // sources. Every other registry gets a dynamic one from whichever of these
 // comes first (startIndexingRegistry):
-//   - VerifiableFactory.ProxyDeployed (handleProxyDeployed),
-//   - its own first LabelRegistered, LabelReserved or ParentUpdated, seen by
-//     the addressless ENSv2RegistryDiscovery source. This is what covers
-//     registries that were not deployed through the factory.
+//   - ProxyDeployed from a VerifiableFactory, when the implementation is a
+//     known registry (handleProxyDeployed),
+//   - its own first URIUpdated, LabelRegistered, LabelReserved or
+//     ParentUpdated, seen by the addressless ENSv2RegistryDiscovery source.
+//     This is what covers registries that were not deployed through a
+//     factory, and those running an implementation ensv2Constants.ts does
+//     not list yet. ENS's own registry proxies emit URIUpdated while they are
+//     initialized, so they are indexed from the block they are created in.
+// Each network has two factories: the current one and the one it replaced,
+// which keeps working and is still used (VerifiableFactoryLegacy).
 // An address that is only named by another registry (as a subregistry or a
 // parent) gets a row and no data source: any address can be named, at the
 // cost of one event, and a data source is kept for the life of the subgraph.
@@ -17,17 +23,22 @@ import { ROOT_NODE } from "./utils";
 import { appendRegistryNamespaceIndex, namespaceId } from "./ensv2Utils";
 import {
   getEthRegistryAddress,
-  getPermissionedResolverImplAddress,
   getRootRegistryAddress,
-  getStandaloneHCAImplAddress,
-  getWrapperRegistryImplAddress,
+  isStandaloneHCAImpl,
   isUserRegistryImpl,
+  isWrapperRegistryImpl,
 } from "./ensv2Constants";
-import { ENSv2HCA, ENSv2Namespace, ENSv2Registry } from "./types/schema";
+import {
+  ENSv2FactoryProxy,
+  ENSv2HCA,
+  ENSv2Namespace,
+  ENSv2Registry,
+} from "./types/schema";
 import {
   LabelRegistered,
   LabelReserved,
   ParentUpdated,
+  URIUpdated,
 } from "./types/RootRegistry/PermissionedRegistry";
 import { ProxyDeployed } from "./types/VerifiableFactory/VerifiableFactory";
 import { ENSv2Registry as ENSv2RegistryTemplate } from "./types/templates";
@@ -41,12 +52,10 @@ import { ENSv2Registry as ENSv2RegistryTemplate } from "./types/templates";
 // passed a hardcoded "UNKNOWN" instead of this, whichever event happened to
 // create the row first would wrongly freeze it at UNKNOWN forever.
 //
-// `implementation` is only ever available at the one call site that has it
-// (handleProxyDeployed, from the ProxyDeployed event itself) — every other
-// call site passes null. A registry deployed through the factory normally
-// has its row before anything else references it; one referenced first (the
-// address is counterfactual) is classified when ProxyDeployed arrives, and
-// one that was never deployed through the factory stays UNKNOWN.
+// `implementation` is null for a registry that was not deployed through a
+// factory, or was named by another registry before it was deployed (the
+// address is counterfactual). The latter is classified when ProxyDeployed
+// arrives; the former stays UNKNOWN.
 export function kindForAddress(
   address: Address,
   implementation: Bytes | null = null
@@ -61,7 +70,7 @@ export function kindForAddress(
     if (isUserRegistryImpl(implementation)) {
       return "USER";
     }
-    if (implementation.equals(getWrapperRegistryImplAddress())) {
+    if (isWrapperRegistryImpl(implementation)) {
       return "WRAPPER";
     }
   }
@@ -71,11 +80,15 @@ export function kindForAddress(
 export function getOrCreateRegistry(
   id: Bytes,
   address: Address,
-  block: ethereum.Block,
-  implementation: Bytes | null = null
+  block: ethereum.Block
 ): ENSv2Registry {
   let registry = ENSv2Registry.load(id);
   if (registry == null) {
+    let implementation: Bytes | null = null;
+    let proxy = ENSv2FactoryProxy.load(address);
+    if (proxy != null) {
+      implementation = proxy.implementation;
+    }
     registry = new ENSv2Registry(id);
     registry.address = address;
     registry.kind = kindForAddress(address, implementation);
@@ -108,10 +121,9 @@ function isStaticRegistry(address: Address): boolean {
 // that led here reaches the registry mapping too.
 function startIndexingRegistry(
   address: Address,
-  block: ethereum.Block,
-  implementation: Bytes | null = null
+  block: ethereum.Block
 ): ENSv2Registry {
-  let registry = getOrCreateRegistry(address, address, block, implementation);
+  let registry = getOrCreateRegistry(address, address, block);
   if (!registry.indexed) {
     ENSv2RegistryTemplate.create(address);
     registry.indexed = true;
@@ -135,6 +147,14 @@ export function handleRegistryLabelReserved(event: LabelReserved): void {
 }
 
 export function handleRegistryParentUpdated(event: ParentUpdated): void {
+  startIndexingRegistry(event.address, event.block);
+}
+
+// UserRegistry and WrapperRegistry emit this in initialize(), and no other
+// proxy a VerifiableFactory deploys for ENS (resolver, HCA) has it. Starting
+// here keeps the URI a registry was created with, and an upgrade it makes
+// before its first name.
+export function handleRegistryURIUpdated(event: URIUpdated): void {
   startIndexingRegistry(event.address, event.block);
 }
 
@@ -175,47 +195,57 @@ export function getOrCreateRootNamespace(
   return namespace;
 }
 
-// VerifiableFactory deploys registry, resolver, and HCA proxies. Resolver
-// events are covered by the addressless PermissionedResolver source, while
-// HCAs have their own entity; only registry implementations create dynamic
-// registry sources and ENSv2Registry rows.
-//
-// A proxy that emitted a name or parent event before this event was
-// processed is already indexed (see the file header); one that was only
-// named by another registry has a row and is started here.
+// A VerifiableFactory deploys registry, resolver and HCA proxies, and anyone
+// can deploy a proxy of anything through it. Every one is recorded with its
+// implementation. Only a known registry implementation makes it a registry
+// here: a new HCA or resolver implementation must not add an ENSv2Registry
+// row and a permanent data source per proxy. A registry on an implementation
+// not listed yet is started by its own first event (ENSv2RegistryDiscovery).
+// For ENS's own registries that is URIUpdated during initialization, just
+// before this event, which then fills the implementation in below; one that
+// starts later finds it in the record. (A third-party registry that emits
+// none of those events when it is created can upgrade in an earlier block
+// unseen. Role grants are seen: the PermissionedResolver source handles
+// EACRolesChanged from any address.)
 export function handleProxyDeployed(event: ProxyDeployed): void {
+  let address = event.params.proxyAddress;
   let implementation = event.params.implementation;
-  if (implementation.equals(getPermissionedResolverImplAddress())) {
-    return;
-  }
-  if (implementation.equals(getStandaloneHCAImplAddress())) {
-    // Preserve idempotence if the same deployment event is ever replayed.
-    if (ENSv2HCA.load(event.params.proxyAddress) == null) {
-      let hca = new ENSv2HCA(event.params.proxyAddress);
-      hca.implementation = implementation;
-      hca.deployer = event.params.sender;
-      hca.discoveredAt = event.block.timestamp;
-      hca.createdAtBlock = event.block.number;
-      hca.save();
-    }
-    return;
+
+  // Preserve idempotence if the same deployment event is ever replayed.
+  if (ENSv2FactoryProxy.load(address) == null) {
+    let proxy = new ENSv2FactoryProxy(address);
+    proxy.factory = event.address;
+    proxy.implementation = implementation;
+    proxy.deployer = event.params.sender;
+    proxy.discoveredAt = event.block.timestamp;
+    proxy.createdAtBlock = event.block.number;
+    proxy.save();
   }
 
-  let registry = startIndexingRegistry(
-    event.params.proxyAddress,
-    event.block,
-    implementation
-  );
-  // Also populate an existing row if another event referenced the address
-  // before ProxyDeployed was processed (a SubregistryUpdated or ParentUpdated
-  // naming the counterfactual address, or a testnet redeploy). Such a row
-  // was created without an implementation and
-  // therefore classified UNKNOWN; now that the implementation is known,
-  // classify it the same way a fresh row would be. A row that already has a
-  // definite kind is left alone.
+  if (isStandaloneHCAImpl(implementation) && ENSv2HCA.load(address) == null) {
+    let hca = new ENSv2HCA(address);
+    hca.implementation = implementation;
+    hca.deployer = event.params.sender;
+    hca.discoveredAt = event.block.timestamp;
+    hca.createdAtBlock = event.block.number;
+    hca.save();
+  }
+
+  if (isUserRegistryImpl(implementation) || isWrapperRegistryImpl(implementation)) {
+    startIndexingRegistry(address, event.block);
+  }
+
+  // A row may exist from before this event: another registry named the
+  // counterfactual address, or the proxy emitted a URI or parent event while it
+  // was being initialized. It was created without an implementation and so
+  // classified UNKNOWN; classify it now the way a fresh row would be.
+  let registry = ENSv2Registry.load(address);
+  if (registry == null) {
+    return;
+  }
   registry.implementation = implementation;
   if (registry.kind == "UNKNOWN") {
-    registry.kind = kindForAddress(event.params.proxyAddress, implementation);
+    registry.kind = kindForAddress(address, implementation);
   }
   registry.save();
 }
